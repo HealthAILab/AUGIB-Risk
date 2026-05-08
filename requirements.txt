@@ -1,0 +1,8 @@
+streamlit
+numpy
+pandas
+scikit-learn==1.8.0
+joblib
+matplotlib
+openpyxl
+shap==0.47.2
