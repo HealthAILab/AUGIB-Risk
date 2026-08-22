@@ -6,3 +6,5 @@ joblib
 matplotlib
 openpyxl
 shap==0.47.2
+catboost
+interpret

@@ -1,6 +1,6 @@
 # AUGIB Risk
 
-Streamlit app for predicting in-hospital mortality risk in patients with gastrointestinal bleeding using an explainable Random Forest model.
+Streamlit app for predicting in-hospital mortality risk in patients with gastrointestinal bleeding using the frozen AUGIB Soft-Voting Ensemble (AUGIB-SVE).
 
 ## Main File
 
@@ -9,7 +9,7 @@ Streamlit app for predicting in-hospital mortality risk in patients with gastroi
 ## Core Files
 
 - `app_gi_bleed_basic.py`: Streamlit web application.
-- `final_model_RandomForest.pkl`: trained Random Forest model artifact.
+- `model_ExtraTrees.joblib`, `model_CatBoost.joblib`, `model_EBM.joblib`, and `model_GradientBoosting.joblib`: frozen AUGIB-SVE members combined by equal-weight probability averaging.
 - `final_model_metadata.json`: model metadata and feature order.
 - `feature_spec.xlsx`: feature specification used by the app.
 - `requirements.txt`: Python dependencies for Streamlit Cloud.
@@ -29,4 +29,4 @@ streamlit run app_gi_bleed_basic.py
 - Main file path: `app_gi_bleed_basic.py`
 - Advanced settings: Python version `3.11`
 
-The app includes SHAP-based individual explanation. The `shap` package is pinned in `requirements.txt` and should not be removed unless the SHAP feature is intentionally disabled.
+The deployment threshold is the frozen MIMIC-IV training out-of-fold threshold (0.250556). The published model-interpretation figures are maintained with the analysis code and are not recomputed by the online calculator.

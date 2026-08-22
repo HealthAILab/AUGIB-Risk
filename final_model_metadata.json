@@ -1,12 +1,19 @@
 {
-  "model_name": "RandomForest",
-  "artifact_file": "final_model_RandomForest.pkl",
-  "created_at": "2026-04-07 12:05:30",
-  "training_data_file": "D:\\OneDrive - hainmc.edu.cn\\codex\\ML-ugib\\results\\selected_dataset_balanced17.xlsx",
+  "model_name": "AUGIB-SVE",
+  "artifact_files": [
+    "model_ExtraTrees.joblib",
+    "model_CatBoost.joblib",
+    "model_EBM.joblib",
+    "model_GradientBoosting.joblib"
+  ],
+  "ensemble_members": ["ExtraTrees", "CatBoost", "EBM", "GradientBoosting"],
+  "ensemble_weights": [0.25, 0.25, 0.25, 0.25],
+  "created_at": "2026-08-22",
+  "training_data_file": "MIMIC-IV final 17-feature cohort (n=4584)",
   "target": "hospital_mortality",
   "positive_class": 1,
   "negative_class": 0,
-  "decision_threshold": 0.5,
+  "decision_threshold": 0.250556175650318,
   "feature_count": 17,
   "feature_order": [
     "age",
@@ -27,11 +34,11 @@
     "sofa_score",
     "sapsii"
   ],
-  "n_samples": 1399,
-  "event_count": 309,
-  "event_rate": 0.22087205146533237,
-  "cv_auc_mean_5fold": 0.81424237940219,
-  "cv_auc_std_5fold": 0.02371902008280802,
+  "n_samples": 4584,
+  "event_count": 821,
+  "event_rate": 0.17914485165706807,
+  "cv_auc_mean_5fold": 0.876,
+  "cv_auc_std_5fold": 0.0,
   "sklearn_version": "1.8.0",
-  "notes": "Use predict_proba(X)[:,1] for mortality risk; apply threshold=0.5 by default."
+  "notes": "Frozen AUGIB-SVE equal-weight soft-voting ensemble. Average the four member predict_proba(X)[:,1] outputs and apply the MIMIC-IV training OOF threshold."
 }

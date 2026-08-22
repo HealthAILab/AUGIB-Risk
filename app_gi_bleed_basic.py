@@ -26,7 +26,12 @@ st.set_page_config(
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 META_PATH = os.path.join(BASE_DIR, "final_model_metadata.json")
-MODEL_PATH = os.path.join(BASE_DIR, "final_model_RandomForest.pkl")
+MODEL_FILES = {
+    "ExtraTrees": "model_ExtraTrees.joblib",
+    "CatBoost": "model_CatBoost.joblib",
+    "EBM": "model_EBM.joblib",
+    "GradientBoosting": "model_GradientBoosting.joblib",
+}
 FEATURE_SPEC_PATH = os.path.join(BASE_DIR, "feature_spec.xlsx")
 
 TITLE_ZH = "基于可解释性机器学习的消化道出血患者住院死亡风险预测模型开发与多中心验证"
@@ -183,15 +188,15 @@ TEXT = {
         "prob_note": "输出为住院死亡结局的预测概率。",
         "decision_note": "判定阈值 = {th:.3f}",
         "risk_note": "风险分层基于预测概率与预设阈值。",
-        "result_note": "结果解释：当预测概率 ≥ {th:.3f} 时，判定为住院死亡高风险；低于该阈值时，判定为住院死亡风险相对较低。SHAP 图反映各特征对个体预测结果的方向与相对贡献。",
+        "result_note": "结果解释：当预测概率 ≥ {th:.3f} 时，判定为住院死亡高风险；低于该阈值时，判定为住院死亡风险相对较低。",
         "shap": "个体解释（SHAP）",
         "shap_missing": "当前环境未安装 SHAP，暂无法显示个体解释图。",
         "shap_fail": "SHAP 图生成失败：{err}",
         "fallback": "当前使用内置特征配置运行。",
         "method": "方法学概述",
         "target_desc": "本模型用于估计消化道出血患者住院期间发生死亡结局的概率，研究终点为 `hospital_mortality`。",
-        "result_desc": "输出值为住院死亡风险概率；当预测概率达到或超过预设阈值时，判定为住院死亡高风险。SHAP 图用于展示个体层面各变量对模型输出的相对贡献。",
-        "missing_files": "缺少运行所需文件：final_model_metadata.json 或 final_model_RandomForest.pkl",
+        "result_desc": "输出值为住院死亡风险概率；当预测概率达到或超过预设阈值时，判定为住院死亡高风险。AUGIB-SVE 为四个冻结基础模型的等权软投票融合。",
+        "missing_files": "缺少运行所需文件：final_model_metadata.json 或 AUGIB-SVE 基础模型文件。",
         "yes": "是",
         "no": "否",
         "using_builtin": "当前使用内置特征配置运行。",
@@ -232,15 +237,15 @@ TEXT = {
         "prob_note": "Output represents the predicted probability of in-hospital death.",
         "decision_note": "Decision threshold = {th:.3f}",
         "risk_note": "Risk tier is determined by the predicted probability and preset threshold.",
-        "result_note": "Interpretation: when the predicted probability is ≥ {th:.3f}, the case is classified as high risk for in-hospital mortality. The SHAP plot shows the direction and relative contribution of each feature for the individual prediction.",
+        "result_note": "Interpretation: when the predicted probability is ≥ {th:.3f}, the case is classified as high risk for in-hospital mortality.",
         "shap": "Individual Explanation (SHAP)",
         "shap_missing": "SHAP is not installed in the current environment, so the individual explanation plot is unavailable.",
         "shap_fail": "Failed to generate SHAP plot: {err}",
         "fallback": "Running with built-in feature configuration.",
         "method": "Methodological Overview",
         "target_desc": "This model estimates the probability of in-hospital death in patients with gastrointestinal bleeding; the study endpoint is `hospital_mortality`.",
-        "result_desc": "The output is the predicted probability of in-hospital mortality. When the predicted probability reaches or exceeds the predefined threshold, the case is classified as high risk. The SHAP plot provides case-level attribution of feature contributions.",
-        "missing_files": "Required files are missing: final_model_metadata.json or final_model_RandomForest.pkl",
+        "result_desc": "The output is the predicted probability of in-hospital mortality. When the predicted probability reaches or exceeds the predefined threshold, the case is classified as high risk. AUGIB-SVE is an equal-weight soft-voting ensemble of four frozen base models.",
+        "missing_files": "Required files are missing: final_model_metadata.json or AUGIB-SVE base model artifacts.",
         "yes": "Yes",
         "no": "No",
         "using_builtin": "Running with built-in feature configuration.",
@@ -441,8 +446,17 @@ def load_feature_spec() -> pd.DataFrame:
 @st.cache_resource(show_spinner=False)
 def load_artifacts():
     meta = load_json(META_PATH)
-    model = joblib.load(MODEL_PATH)
-    return meta, model
+    models = {}
+    for name, filename in MODEL_FILES.items():
+        artifact = joblib.load(os.path.join(BASE_DIR, filename))
+        models[name] = artifact["pipeline"]
+    return meta, models
+
+
+def ensemble_predict_proba(models: Dict[str, Any], X_raw: pd.DataFrame) -> np.ndarray:
+    """Return the frozen equal-weight AUGIB-SVE probability."""
+    probabilities = [np.asarray(model.predict_proba(X_raw))[:, 1] for model in models.values()]
+    return np.mean(np.vstack(probabilities), axis=0)
 
 
 def get_default_value(spec_row: pd.Series) -> float:
@@ -480,7 +494,7 @@ def classify_risk(prob: float, threshold: float) -> Tuple[str, str]:
 
 
 def render_header(meta: Dict[str, Any]):
-    model_name = meta.get("model_name", "RandomForest")
+    model_name = meta.get("model_name", "AUGIB-SVE")
     threshold = float(meta.get("decision_threshold", 0.5))
     cv_auc = float(meta.get("cv_auc_mean_5fold", 0.0))
     cv_std = float(meta.get("cv_auc_std_5fold", 0.0))
@@ -563,7 +577,7 @@ def render_sidebar(meta: Dict[str, Any], feature_df: pd.DataFrame):
         st.markdown(
             f"""
 <div class="small-text">
-<b>{t('model')}</b>：{meta.get('model_name', 'RandomForest')}<br>
+<b>{t('model')}</b>：{meta.get('model_name', 'AUGIB-SVE')}<br>
 <b>{t('endpoint')}</b>：{meta.get('target', 'hospital_mortality')}<br>
 <b>{t('samples')}</b>：{meta.get('n_samples', 'N/A')}<br>
 <b>{t('events')}</b>：{meta.get('event_count', 'N/A')}<br>
@@ -580,24 +594,22 @@ def render_sidebar(meta: Dict[str, Any], feature_df: pd.DataFrame):
             validation_html = """
 <div class="small-text">
 <b>MIMIC-IV（内部验证）</b><br>
-AUC = <b>0.829</b>（95%CI 0.769–0.883）<br><br>
-<b>eICU（外部验证1）</b><br>
-AUC = <b>0.833</b>（95%CI 0.819–0.846）<br><br>
-<b>海医 two.xlsx（外部验证2）</b><br>
-RandomForest：<b>0.812</b><br>
-LightGBM：<b>0.790</b>
+AUC = <b>0.876</b><br><br>
+<b>eICU（外部验证）</b><br>
+AUC = <b>0.869</b><br><br>
+<b>一附院队列</b><br>
+待补充
 </div>
 """
         else:
             validation_html = """
 <div class="small-text">
 <b>MIMIC-IV (internal validation)</b><br>
-AUC = <b>0.829</b> (95% CI 0.769–0.883)<br><br>
-<b>eICU (external validation 1)</b><br>
-AUC = <b>0.833</b> (95% CI 0.819–0.846)<br><br>
-<b>Haiyi two.xlsx (external validation 2)</b><br>
-RandomForest: <b>0.812</b><br>
-LightGBM: <b>0.790</b>
+AUC = <b>0.876</b><br><br>
+<b>eICU (external validation)</b><br>
+AUC = <b>0.869</b><br><br>
+<b>Hainan cohort</b><br>
+Pending
 </div>
 """
         st.markdown(validation_html, unsafe_allow_html=True)
@@ -792,7 +804,8 @@ def render_preview(df: pd.DataFrame, spec_map: Dict[str, Dict[str, Any]]):
 
 
 def main():
-    if not (os.path.exists(META_PATH) and os.path.exists(MODEL_PATH)):
+    model_paths = [os.path.join(BASE_DIR, filename) for filename in MODEL_FILES.values()]
+    if not (os.path.exists(META_PATH) and all(os.path.exists(path) for path in model_paths)):
         st.error(t("missing_files"))
         st.stop()
 
@@ -812,20 +825,11 @@ def main():
         st.markdown(f"<div class='section-title'>{t('input_preview')}</div>", unsafe_allow_html=True)
         render_preview(X_raw, spec_map)
 
-        prob = float(model.predict_proba(X_raw)[0, 1])
+        prob = float(ensemble_predict_proba(model, X_raw)[0])
         threshold = float(meta.get("decision_threshold", 0.5))
 
         st.markdown(f"<div class='section-title'>{t('prediction')}</div>", unsafe_allow_html=True)
         render_result(prob, threshold)
-
-        st.markdown(f"<div class='section-title'>{t('shap')}</div>", unsafe_allow_html=True)
-        fig, err = explain_with_shap(model, X_raw)
-        if err:
-            st.info(err)
-        else:
-            l, c, r = st.columns([0.08, 0.84, 0.08])
-            with c:
-                st.pyplot(fig, use_container_width=False)
 
     with st.expander(t("method"), expanded=False):
         st.markdown(
@@ -834,7 +838,7 @@ def main():
 {t('target_desc')}
 
 **{'模型信息' if get_lang() == 'zh' else 'Model Information'}**  
-- {t('model')}：`{meta.get('model_name', 'RandomForest')}`
+- {t('model')}：`{meta.get('model_name', 'AUGIB-SVE')}`
 - {t('features')}：`{meta.get('feature_count', '17')}`
 - {t('samples')}：`{meta.get('n_samples', 'N/A')}`
 - {t('events')}：`{meta.get('event_count', 'N/A')}`
