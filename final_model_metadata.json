@@ -8,12 +8,12 @@
   ],
   "ensemble_members": ["ExtraTrees", "CatBoost", "EBM", "GradientBoosting"],
   "ensemble_weights": [0.25, 0.25, 0.25, 0.25],
-  "created_at": "2026-08-22",
-  "training_data_file": "MIMIC-IV final 17-feature cohort (n=4584)",
+  "created_at": "2026-08-30",
+  "training_data_file": "MIMIC-IV >=24-h development partition (n=2982)",
   "target": "hospital_mortality",
   "positive_class": 1,
   "negative_class": 0,
-  "decision_threshold": 0.250556175650318,
+  "decision_threshold": 0.27764047911114886,
   "feature_count": 17,
   "feature_order": [
     "age",
@@ -34,11 +34,14 @@
     "sofa_score",
     "sapsii"
   ],
-  "n_samples": 4584,
-  "event_count": 821,
-  "event_rate": 0.17914485165706807,
-  "cv_auc_mean_5fold": 0.876,
-  "cv_auc_std_5fold": 0.0,
+  "n_samples": 3728,
+  "event_count": 679,
+  "event_rate": 0.1821351931330472,
+  "development_sample_size": 2982,
+  "development_event_count": 543,
+  "internal_validation_auroc": 0.8473722275795564,
+  "eicu_external_validation_auroc": 0.8374652467742678,
+  "hainan_external_validation_auroc": 0.8483621641516378,
   "sklearn_version": "1.8.0",
-  "notes": "Frozen AUGIB-SVE equal-weight soft-voting ensemble. Average the four member predict_proba(X)[:,1] outputs and apply the MIMIC-IV training OOF threshold."
+  "notes": "Frozen AUGIB-SVE equal-weight soft-voting ensemble trained using the MIMIC-IV >=24-h development partition. Average the four member predict_proba(X)[:,1] outputs and apply the fixed MIMIC-IV development out-of-fold Youden threshold."
 }

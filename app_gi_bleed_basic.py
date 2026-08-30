@@ -18,7 +18,7 @@ except Exception:
 warnings.filterwarnings("ignore")
 
 st.set_page_config(
-    page_title="UGIB In-hospital Mortality Risk",
+    page_title="AUGIB-SVE In-hospital Mortality Risk",
     page_icon="🩺",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -34,10 +34,10 @@ MODEL_FILES = {
 }
 FEATURE_SPEC_PATH = os.path.join(BASE_DIR, "feature_spec.xlsx")
 
-TITLE_ZH = "基于可解释性机器学习的消化道出血患者住院死亡风险预测模型开发与多中心验证"
-TITLE_EN = "Development and Multicenter Validation of an Explainable Machine Learning Model for Predicting In-hospital Mortality in Gastrointestinal Bleeding"
-SUBTITLE_ZH = "消化道出血患者住院死亡风险评估"
-SUBTITLE_EN = "Risk Assessment of In-hospital Mortality in Gastrointestinal Bleeding"
+TITLE_ZH = "基于可解释性机器学习的急性上消化道出血患者住院死亡风险预测模型"
+TITLE_EN = "AUGIB-SVE: In-hospital Mortality Risk Prediction for Acute Upper Gastrointestinal Bleeding"
+SUBTITLE_ZH = "ICU急性上消化道出血患者早期风险评估"
+SUBTITLE_EN = "Early risk assessment for ICU patients with acute upper gastrointestinal bleeding"
 
 FALLBACK_FEATURE_SPEC = [
     {"feature_name": "age", "display_name_en": "Age", "data_type": "numeric", "required_for_inference": "yes", "missing_imputation": "median", "example_value": 68.0},
@@ -174,9 +174,9 @@ TEXT = {
         "risk_engine": "风险评估模型",
         "model_summary": "临床风险评分摘要",
         "feature_count": "特征数",
-        "cv_auc": "交叉验证AUC",
+        "cv_auc": "MIMIC-IV内部验证AUROC",
         "case_input": "病例输入",
-        "case_note": "根据当前病例信息录入住院期间关键变量。",
+        "case_note": "录入ICU入院后前24小时内获得的17项预测变量。",
         "predict": "开始预测住院死亡风险",
         "input_preview": "输入预览",
         "prediction": "预测结果",
@@ -194,13 +194,13 @@ TEXT = {
         "shap_fail": "SHAP 图生成失败：{err}",
         "fallback": "当前使用内置特征配置运行。",
         "method": "方法学概述",
-        "target_desc": "本模型用于估计消化道出血患者住院期间发生死亡结局的概率，研究终点为 `hospital_mortality`。",
+        "target_desc": "本模型用于估计ICU急性上消化道出血患者本次住院期间发生全因死亡的概率，研究终点为 `hospital_mortality`。",
         "result_desc": "输出值为住院死亡风险概率；当预测概率达到或超过预设阈值时，判定为住院死亡高风险。AUGIB-SVE 为四个冻结基础模型的等权软投票融合。",
         "missing_files": "缺少运行所需文件：final_model_metadata.json 或 AUGIB-SVE 基础模型文件。",
         "yes": "是",
         "no": "否",
         "using_builtin": "当前使用内置特征配置运行。",
-        "mini_caption": "Upper GI / Lower GI / Mixed clinical presentation"
+        "mini_caption": "Acute upper gastrointestinal bleeding"
     },
     "en": {
         "sidebar_language": "Language",
@@ -223,9 +223,9 @@ TEXT = {
         "risk_engine": "Risk Estimation Model",
         "model_summary": "Clinical Risk Summary",
         "feature_count": "Features",
-        "cv_auc": "Cross-validation AUC",
+        "cv_auc": "MIMIC-IV internal-validation AUROC",
         "case_input": "Case Input",
-        "case_note": "Enter key variables collected during hospitalization for the current patient.",
+        "case_note": "Enter the 17 predictors obtained within the first 24 hours after ICU admission.",
         "predict": "Run In-hospital Mortality Prediction",
         "input_preview": "Input Preview",
         "prediction": "Prediction Result",
@@ -243,13 +243,13 @@ TEXT = {
         "shap_fail": "Failed to generate SHAP plot: {err}",
         "fallback": "Running with built-in feature configuration.",
         "method": "Methodological Overview",
-        "target_desc": "This model estimates the probability of in-hospital death in patients with gastrointestinal bleeding; the study endpoint is `hospital_mortality`.",
+        "target_desc": "This model estimates the probability of all-cause in-hospital death in ICU patients with acute upper gastrointestinal bleeding; the study endpoint is `hospital_mortality`.",
         "result_desc": "The output is the predicted probability of in-hospital mortality. When the predicted probability reaches or exceeds the predefined threshold, the case is classified as high risk. AUGIB-SVE is an equal-weight soft-voting ensemble of four frozen base models.",
         "missing_files": "Required files are missing: final_model_metadata.json or AUGIB-SVE base model artifacts.",
         "yes": "Yes",
         "no": "No",
         "using_builtin": "Running with built-in feature configuration.",
-        "mini_caption": "Upper GI / Lower GI / Mixed clinical presentation"
+        "mini_caption": "Acute upper gastrointestinal bleeding"
     }
 }
 
@@ -481,23 +481,14 @@ def get_feature_help(feature: str, spec_map: Dict[str, Dict[str, Any]]) -> str:
 
 def classify_risk(prob: float, threshold: float) -> Tuple[str, str]:
     if get_lang() == "zh":
-        if prob < 0.20:
-            return "低风险", "badge-low"
-        elif prob < threshold:
-            return "中间风险", "badge-mid"
-        return "高风险", "badge-high"
-    if prob < 0.20:
-        return "Low risk", "badge-low"
-    elif prob < threshold:
-        return "Intermediate risk", "badge-mid"
-    return "High risk", "badge-high"
+        return ("高风险", "badge-high") if prob >= threshold else ("低风险", "badge-low")
+    return ("High risk", "badge-high") if prob >= threshold else ("Low risk", "badge-low")
 
 
 def render_header(meta: Dict[str, Any]):
     model_name = meta.get("model_name", "AUGIB-SVE")
     threshold = float(meta.get("decision_threshold", 0.5))
-    cv_auc = float(meta.get("cv_auc_mean_5fold", 0.0))
-    cv_std = float(meta.get("cv_auc_std_5fold", 0.0))
+    internal_auc = float(meta.get("internal_validation_auroc", 0.0))
     n_samples = meta.get("n_samples", "N/A")
     event_rate = float(meta.get("event_rate", 0.0)) * 100
     feature_count = meta.get("feature_count", 17)
@@ -526,7 +517,7 @@ def render_header(meta: Dict[str, Any]):
                         </div>
                         <div class="tiny-box">
                             <div class="tiny-label">{TEXT[get_lang()]['mini_caption']}</div>
-                            <div class="tiny-value">UGIB / LGIB</div>
+                            <div class="tiny-value">AUGIB / ICU</div>
                         </div>
                     </div>
                 </div>
@@ -549,8 +540,8 @@ def render_header(meta: Dict[str, Any]):
                 </div>
                 <div class="stat-card rose">
                     <div class="stat-label">{t('cv_auc')}</div>
-                    <div class="stat-value">{cv_auc:.3f}</div>
-                    <div class="stat-note">{n_samples} cases · {event_rate:.1f}% {'事件率' if get_lang() == 'zh' else 'event rate'} · ± {cv_std:.3f}</div>
+                    <div class="stat-value">{internal_auc:.3f}</div>
+                    <div class="stat-note">MIMIC-IV · {n_samples} cases · {event_rate:.1f}% {'事件率' if get_lang() == 'zh' else 'event rate'}</div>
                 </div>
             </div>
         </div>
@@ -590,26 +581,29 @@ def render_sidebar(meta: Dict[str, Any], feature_df: pd.DataFrame):
         )
         st.markdown("---")
         st.markdown(f"## {t('validation')}")
+        internal_auc = float(meta.get("internal_validation_auroc", 0.0))
+        eicu_auc = float(meta.get("eicu_external_validation_auroc", 0.0))
+        hainan_auc = float(meta.get("hainan_external_validation_auroc", 0.0))
         if get_lang() == "zh":
-            validation_html = """
+            validation_html = f"""
 <div class="small-text">
 <b>MIMIC-IV（内部验证）</b><br>
-AUC = <b>0.876</b><br><br>
+AUROC = <b>{internal_auc:.3f}</b><br><br>
 <b>eICU（外部验证）</b><br>
-AUC = <b>0.869</b><br><br>
-<b>一附院队列</b><br>
-待补充
+AUROC = <b>{eicu_auc:.3f}</b><br><br>
+<b>海南队列（外部验证）</b><br>
+AUROC = <b>{hainan_auc:.3f}</b>
 </div>
 """
         else:
-            validation_html = """
+            validation_html = f"""
 <div class="small-text">
 <b>MIMIC-IV (internal validation)</b><br>
-AUC = <b>0.876</b><br><br>
+AUROC = <b>{internal_auc:.3f}</b><br><br>
 <b>eICU (external validation)</b><br>
-AUC = <b>0.869</b><br><br>
-<b>Hainan cohort</b><br>
-Pending
+AUROC = <b>{eicu_auc:.3f}</b><br><br>
+<b>Hainan cohort (external validation)</b><br>
+AUROC = <b>{hainan_auc:.3f}</b>
 </div>
 """
         st.markdown(validation_html, unsafe_allow_html=True)
@@ -843,7 +837,7 @@ def main():
 - {t('samples')}：`{meta.get('n_samples', 'N/A')}`
 - {t('events')}：`{meta.get('event_count', 'N/A')}`
 - {t('event_rate')}：`{float(meta.get('event_rate', 0.0))*100:.2f}%`
-- {t('cv_auc')}：`{float(meta.get('cv_auc_mean_5fold', 0.0)):.3f}`
+- {t('cv_auc')}：`{float(meta.get('internal_validation_auroc', 0.0)):.3f}`
 
 **{'结果解释' if get_lang() == 'zh' else 'Interpretation'}**  
 {t('result_desc')}
